@@ -48,7 +48,10 @@ if args[0] == "build" and "DORIS_VERSION=" in " ".join(args):
         peers = Path(peer_dir)
         (peers / context.name).touch()
         deadline = time.monotonic() + 3
-        while not all((peers / role).exists() for role in ("fe", "be", "ms")):
+        expected = ("fe", "be")
+        if os.environ["DORIS_IMAGE_BUILD_JOBS"] == "3" or context.name == "be":
+            expected += ("ms",)
+        while not all((peers / role).exists() for role in expected):
             if time.monotonic() >= deadline:
                 sys.exit("component builds did not overlap")
             time.sleep(0.02)
@@ -198,6 +201,14 @@ class RuntimeBuildTest(BuildFixture, unittest.TestCase):
                 successful = [Path(call["args"][-1]).name for call in self.read_calls() if "files" in call]
                 self.assertEqual(sorted(successful), ["be", "ms"] if failure else ["be", "fe", "ms"])
                 self.assertFalse(list((self.work / "build").glob("staging.*")))
+
+    def test_two_workers_start_ms_without_waiting_for_be(self):
+        archive, digest = self.archive()
+        peers = self.work / "two-workers"
+        peers.mkdir()
+        result = self.build(archive, digest, DORIS_IMAGE_BUILD_JOBS="2", BUILD_PEER_DIR=str(peers))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(sorted(path.name for path in peers.iterdir()), ["be", "fe", "ms"])
 
     def test_ubi9_build_selects_its_base_and_keeps_tags_and_metadata_separate(self):
         archive, digest = self.archive()

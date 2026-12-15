@@ -183,8 +183,14 @@ build_role() {
     docker image inspect "${image}" > "${work_dir}/${record/:/-}-${arch}.image.json"
 }
 
-# Reap every job in the batch before EXIT can remove its staging directory.
-build_batch() {
+build_ms() {
+    if [[ -d "${staging_dir}/${package_name}/ms" ]]; then
+        build_role ms
+    fi
+}
+
+# Reap every worker before EXIT can remove its staging directory.
+wait_for_builds() {
     local pid failed=0
     for pid in "$@"; do
         wait "${pid}" || failed=1
@@ -193,22 +199,25 @@ build_batch() {
 }
 
 # Consume the base just built. --pull here would fetch a registry tag instead.
-pids=()
-for role in fe be ms; do
-    if [[ "${role}" == ms && ! -d "${staging_dir}/${package_name}/ms" ]]; then
-        continue
-    fi
-    if [[ "${build_jobs}" == 1 ]]; then
-        build_role "${role}"
-        continue
-    fi
-    build_role "${role}" &
-    pids+=("$!")
-    if (( ${#pids[@]} == build_jobs )); then
-        build_batch "${pids[@]}"
-        pids=()
-    fi
-done
-if (( ${#pids[@]} )); then
-    build_batch "${pids[@]}"
-fi
+case "${build_jobs}" in
+    1)
+        build_role fe
+        build_role be
+        build_ms
+        ;;
+    2)
+        # BE has the largest context. Let MS start as soon as FE finishes.
+        build_role be &
+        be_pid=$!
+        (build_role fe; build_ms) &
+        wait_for_builds "${be_pid}" "$!"
+        ;;
+    3)
+        build_role be &
+        be_pid=$!
+        build_role fe &
+        fe_pid=$!
+        build_ms &
+        wait_for_builds "${be_pid}" "${fe_pid}" "$!"
+        ;;
+esac
