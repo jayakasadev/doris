@@ -36,11 +36,25 @@ import json
 import os
 from pathlib import Path
 import sys
+import time
 
 args = sys.argv[1:]
 entry = {"args": args}
 if args[0] == "build" and "DORIS_VERSION=" in " ".join(args):
     context = Path(args[-1])
+    peer_dir = os.environ.get("BUILD_PEER_DIR")
+    if peer_dir:
+        peers = Path(peer_dir)
+        (peers / context.name).touch()
+        deadline = time.monotonic() + 3
+        while not all((peers / role).exists() for role in ("fe", "be", "ms")):
+            if time.monotonic() >= deadline:
+                sys.exit("component builds did not overlap")
+            time.sleep(0.02)
+        if context.name == os.environ.get("FAIL_ROLE"):
+            sys.exit("component build failed")
+        time.sleep(0.1)
+        assert context.is_dir(), "build context removed during a sibling build"
     entry["files"] = sorted(str(p.relative_to(context)) for p in context.rglob("*") if p.is_file())
     cdc_jars = list(context.rglob("cdc-client.jar"))
     if cdc_jars:
@@ -156,6 +170,21 @@ class RuntimeBuildTest(BuildFixture, unittest.TestCase):
         result = self.build(archive, digest, DORIS_CDC_CLIENT_JAR=str(replacement))
         self.assertNotEqual(result.returncode, 0)
         self.assertFalse(self.calls.exists())
+
+    def test_parallel_builds_overlap_and_wait_for_siblings_after_failure(self):
+        archive, digest = self.archive()
+        for failure in ("", "fe"):
+            with self.subTest(failure=failure):
+                self.calls.unlink(missing_ok=True)
+                peers = self.work / (failure or "success")
+                peers.mkdir()
+                result = self.build(archive, digest, DORIS_IMAGE_BUILD_JOBS="3",
+                                    BUILD_PEER_DIR=str(peers), FAIL_ROLE=failure)
+                self.assertEqual(result.returncode, int(bool(failure)), result.stderr)
+                self.assertEqual(sorted(path.name for path in peers.iterdir()), ["be", "fe", "ms"])
+                successful = [Path(call["args"][-1]).name for call in self.read_calls() if "files" in call]
+                self.assertEqual(sorted(successful), ["be", "ms"] if failure else ["be", "fe", "ms"])
+                self.assertFalse(list((self.work / "build").glob("staging.*")))
 
     def test_ubi9_build_selects_its_base_and_keeps_tags_and_metadata_separate(self):
         archive, digest = self.archive()

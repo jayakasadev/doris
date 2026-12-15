@@ -48,6 +48,12 @@ if [[ ! "${version}" =~ ^[0-9]+\.[0-9]+\.[0-9]+([-._][a-zA-Z0-9._-]+)?$ ]]; then
     exit 1
 fi
 
+build_jobs=${DORIS_IMAGE_BUILD_JOBS:-1}
+case "${build_jobs}" in
+    1|2|3) ;;
+    *) echo 'DORIS_IMAGE_BUILD_JOBS must be 1, 2, or 3' >&2; exit 1 ;;
+esac
+
 DORIS_UID=${DORIS_UID-10001}
 DORIS_GID=${DORIS_GID-10001}
 for arg in DORIS_UID DORIS_GID; do
@@ -159,11 +165,8 @@ docker build --pull --no-cache --platform "linux/${arch}" \
     "${base_args[@]}" \
     -t "${base_image}" -f "${runtime_dir}/base-image/Dockerfile_base" "${runtime_dir}/base-image"
 
-# Consume the base just built. --pull here would fetch a registry tag instead.
-for role in fe be ms; do
-    if [[ "${role}" == ms && ! -d "${staging_dir}/${package_name}/ms" ]]; then
-        continue
-    fi
+build_role() {
+    local role=$1 context image record
     context="${staging_dir}/${role}"
     mkdir -p "${context}/resource/${arch}/${package_name}"
     cp "${runtime_dir}/${role}/Dockerfile" "${context}/Dockerfile"
@@ -178,4 +181,34 @@ for role in fe be ms; do
     # suffix in the same work directory keep their own metadata.
     record="${image//\//_}"
     docker image inspect "${image}" > "${work_dir}/${record/:/-}-${arch}.image.json"
+}
+
+# Reap every job in the batch before EXIT can remove its staging directory.
+build_batch() {
+    local pid failed=0
+    for pid in "$@"; do
+        wait "${pid}" || failed=1
+    done
+    return "${failed}"
+}
+
+# Consume the base just built. --pull here would fetch a registry tag instead.
+pids=()
+for role in fe be ms; do
+    if [[ "${role}" == ms && ! -d "${staging_dir}/${package_name}/ms" ]]; then
+        continue
+    fi
+    if [[ "${build_jobs}" == 1 ]]; then
+        build_role "${role}"
+        continue
+    fi
+    build_role "${role}" &
+    pids+=("$!")
+    if (( ${#pids[@]} == build_jobs )); then
+        build_batch "${pids[@]}"
+        pids=()
+    fi
 done
+if (( ${#pids[@]} )); then
+    build_batch "${pids[@]}"
+fi

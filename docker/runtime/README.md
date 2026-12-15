@@ -62,6 +62,7 @@ building both distributions does not overwrite either image family.
 | `DORIS_IMAGE_PREFIX` | Component tag prefix; defaults to `doris`. |
 | `DORIS_IMAGE_TAG_SUFFIX` | Override the component tag suffix (Ubuntu: empty; UBI: `-ubi9`). |
 | `DORIS_IMAGE_WORK_DIR` | Download, staging and image metadata directory. |
+| `DORIS_IMAGE_BUILD_JOBS` | Concurrent component builds after the shared base: `1` (default), `2`, or `3`. |
 | `DORIS_ARCHIVE` | Existing local release archive. It is still verified before extraction. |
 | `DORIS_ARCHIVE_SHA512` | Expected 128-character digest from a trusted release checksum. When omitted, download the release checksum document. |
 | `DORIS_DOWNLOAD_BASE_URL` | HTTPS release mirror; defaults to the Apache Doris release mirror. |
@@ -317,6 +318,11 @@ other dependency changes, pass a new checksummed archive, or use
 `--candidate FE BE MS` to verify three already built local images. The pilot
 retains scan JSON, package paths, DB dates, image IDs, test logs, and elapsed
 times under a new run directory.
+
+The pilot builds up to two components in parallel after the shared base.
+Set `--build-jobs 3` on a spacious Docker engine or `--build-jobs 1` to
+reduce peak disk use. The CDC startup check overlaps cluster startup. Image
+scans run serially to share the cache and limit temporary archive space.
 
 The pilot checks for OS, Java and operator-tool inventory, pins the scan and
 smoke test to the same local image identities, and runs a disposable
