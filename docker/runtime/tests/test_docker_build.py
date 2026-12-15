@@ -19,6 +19,7 @@
 """Exercise release verification and build handoff without network or Docker."""
 
 import hashlib
+import importlib.util
 import io
 import json
 import os
@@ -98,6 +99,18 @@ class BuildFixture:
 
     def read_calls(self):
         return [json.loads(line) for line in self.calls.read_text().splitlines()]
+
+
+class JacksonAdvisoryTest(unittest.TestCase):
+    def test_four_part_versions_keep_the_advisory_boundaries(self):
+        spec = importlib.util.spec_from_file_location("cve_pilot", RUNTIME / "cve-pilot.py")
+        pilot = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(pilot)
+        for version, affected in [("2.12.7.1", True), ("2.10.0.0", True), ("2.18.12.0", False)]:
+            with self.subTest(version=version):
+                package = {"Name": "com.fasterxml.jackson.core:jackson-databind",
+                           "Version": version, "FilePath": "fixture.jar"}
+                self.assertEqual(pilot.check_jackson(package) is not None, affected)
 
 
 class RuntimeBuildTest(BuildFixture, unittest.TestCase):
