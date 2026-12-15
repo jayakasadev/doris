@@ -42,6 +42,9 @@ entry = {"args": args}
 if args[0] == "build" and "DORIS_VERSION=" in " ".join(args):
     context = Path(args[-1])
     entry["files"] = sorted(str(p.relative_to(context)) for p in context.rglob("*") if p.is_file())
+    cdc_jars = list(context.rglob("cdc-client.jar"))
+    if cdc_jars:
+        entry["cdc"] = cdc_jars[0].read_text()
 with open(os.environ["DOCKER_CALLS"], "a") as log:
     log.write(json.dumps(entry) + "\\n")
 if args[:2] == ["image", "inspect"]:
@@ -84,12 +87,17 @@ class BuildFixture:
 
 
 class RuntimeBuildTest(BuildFixture, unittest.TestCase):
-    def archive(self, version="4.1.5", arch="arm64", include_ms=True):
+    def archive(self, version="4.1.5", arch="arm64", include_ms=True, include_cdc=False):
         path = self.work / "release.tar.gz"
         with tarfile.open(path, "w:gz") as archive:
             for role in (["fe", "be", "ms"] if include_ms else ["fe", "be"]):
                 data = role.encode()
                 info = tarfile.TarInfo(f"apache-doris-{version}-bin-{arch}/{role}/payload")
+                info.size = len(data)
+                archive.addfile(info, io.BytesIO(data))
+            if include_cdc:
+                data = b"original CDC client"
+                info = tarfile.TarInfo(f"apache-doris-{version}-bin-{arch}/be/lib/cdc_client/cdc-client.jar")
                 info.size = len(data)
                 archive.addfile(info, io.BytesIO(data))
         return path, hashlib.sha512(path.read_bytes()).hexdigest()
@@ -131,6 +139,23 @@ class RuntimeBuildTest(BuildFixture, unittest.TestCase):
             record = self.work / "build" / f"runtime-test.{role}-4.1.5-arm64.image.json"
             self.assertEqual(json.loads(record.read_text())[0]["Id"], "sha256:fixture")
         self.assertFalse(list((self.work / "build").glob("staging.*")))
+
+    def test_cdc_override_replaces_the_jar_before_building_the_be_image(self):
+        archive, digest = self.archive(include_cdc=True)
+        replacement = self.work / "replacement.jar"
+        replacement.write_text("rebuilt CDC client")
+        result = self.build(archive, digest, DORIS_CDC_CLIENT_JAR=str(replacement))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        contexts = [call for call in self.read_calls() if "files" in call]
+        self.assertEqual([call.get("cdc") for call in contexts], [None, "rebuilt CDC client", None])
+
+    def test_cdc_override_without_an_original_jar_stops_before_build(self):
+        archive, digest = self.archive()
+        replacement = self.work / "replacement.jar"
+        replacement.touch()
+        result = self.build(archive, digest, DORIS_CDC_CLIENT_JAR=str(replacement))
+        self.assertNotEqual(result.returncode, 0)
+        self.assertFalse(self.calls.exists())
 
     def test_ubi9_build_selects_its_base_and_keeps_tags_and_metadata_separate(self):
         archive, digest = self.archive()

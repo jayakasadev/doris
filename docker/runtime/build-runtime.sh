@@ -140,6 +140,15 @@ fi
 echo "Verified SHA512 for ${archive_name}"
 tar -xzf "${archive}" -C "${staging_dir}"
 
+if [[ -n "${DORIS_CDC_CLIENT_JAR:-}" ]]; then
+    cdc_target="${staging_dir}/${package_name}/be/lib/cdc_client/cdc-client.jar"
+    if [[ ! -f "${cdc_target}" ]]; then
+        echo "Release archive does not contain its original CDC client" >&2
+        exit 1
+    fi
+    cp "${DORIS_CDC_CLIENT_JAR}" "${cdc_target}"
+fi
+
 base_args=(--build-arg "JAVA_VERSION=${java_version}" --build-arg "RUNTIME_DISTRO=${runtime_distro}")
 for arg in UBUNTU_IMAGE UBI9_IMAGE JDK17_IMAGE JDK8_IMAGE JDK17_UBI9_IMAGE JDK8_UBI9_IMAGE GO_IMAGE; do
     if [[ -n "${!arg:-}" ]]; then

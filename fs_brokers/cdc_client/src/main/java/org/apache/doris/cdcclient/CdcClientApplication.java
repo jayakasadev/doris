@@ -24,13 +24,10 @@ import org.slf4j.LoggerFactory;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
-import org.springframework.boot.web.servlet.ServletComponentScan;
-import org.springframework.boot.web.servlet.support.SpringBootServletInitializer;
 
 @SpringBootApplication
 @EnableConfigurationProperties
-@ServletComponentScan
-public class CdcClientApplication extends SpringBootServletInitializer {
+public class CdcClientApplication {
     private static final Logger LOG = LoggerFactory.getLogger(CdcClientApplication.class);
 
     public static void main(String[] args) {

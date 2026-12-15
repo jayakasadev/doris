@@ -298,6 +298,37 @@ image layers for the removed private keys. Findings in Doris application jars,
 including shaded dependencies, require separate dependency updates; an OS or
 JDK upgrade does not replace them.
 
+### Local Critical CVE pilot
+
+On a native Linux/ARM64 Docker engine, run the pilot with Python 3.11+, Trivy,
+and `jq`. It takes three locally available baseline images (FE, BE, MS) and a
+release archive checksum from trusted release or build metadata:
+
+```bash
+python3 docker/runtime/cve-pilot.py 4.2.0 \
+    --baseline <fe-image> <be-image> <ms-image> \
+    --sha512 <trusted-arm64-release-sha512> \
+    --output <private-evidence-directory>
+```
+
+Use `--archive` to reuse a downloaded archive, and `--cdc-jar` to include a
+locally rebuilt CDC client for that release before baking the BE image. For
+other dependency changes, pass a new checksummed archive, or use
+`--candidate FE BE MS` to verify three already built local images. The pilot
+retains scan JSON, package paths, DB dates, image IDs, test logs, and elapsed
+times under a new run directory.
+
+The pilot checks for OS, Java and operator-tool inventory, pins the scan and
+smoke test to the same local image identities, and runs a disposable
+disaggregated SQL and HTTP load test plus a CDC startup check. It also checks
+the Java inventory against CVE-2026-110879, including versioned shaded Flink
+and Paimon artifacts.
+A `verified` run means those tests passed and these checks reported zero
+Critical findings. It does not attest to packages Trivy cannot identify or
+replace the registry scan for rollout. Exit `1` indicates reported Criticals
+with a passing smoke test; exit `2` indicates incomplete verification. The
+pilot only creates run-specific verified tags after the checks pass.
+
 ## Host and binary compatibility
 
 These are runtime images: the build scripts package existing Doris binaries
