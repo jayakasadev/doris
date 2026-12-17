@@ -263,6 +263,10 @@ enabled. The build keeps these inventories in each runtime image:
 - `/usr/share/doris/runtime-packages.tsv`: installed OS package versions.
 - `/usr/share/doris/debug-tools.buildinfo`: compiled Go versions and modules.
 
+The Ubuntu runtime copies its root filesystem after removing Pebble. Doris
+uses its own entrypoints, so the unused service manager is absent from the
+runtime image's layers. The UBI path uses its original base directly.
+
 APT uses HTTPS and package signature verification. The base build upgrades APT
 first, upgrades all retained packages, and checks the minimum APT and OpenSSL
 patch versions for each supported Ubuntu release. The installer supports an

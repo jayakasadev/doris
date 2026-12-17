@@ -55,7 +55,7 @@ ENV PATH=$PATH:$JAVA_HOME/bin:/opt/apache-doris/ms/bin
 
 COPY --chown=${DORIS_UID}:${DORIS_GID} resource/${TARGETARCH:-amd64}/apache-doris-${DORIS_VERSION}-bin-*/ms /opt/apache-doris/ms
 
-COPY resource/ms_*.sh /opt/apache-doris/
+COPY --chmod=0755 resource/ms_*.sh /opt/apache-doris/
 
 #RUN ln -sf /usr/share/zoneinfo/Asia/Shanghai /etc/localtime
 

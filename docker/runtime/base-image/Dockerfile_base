@@ -55,7 +55,14 @@ RUN curl --fail --show-error --silent --location --proto '=https' --tlsv1.2 \
         go build -trimpath -o /out/dorisctl ./cmd/dorisctl && \
     go version -m /out/doris-debug /out/dorisctl > /out/debug-tools.buildinfo
 
-FROM ${UBUNTU_IMAGE} AS os-ubuntu
+FROM ${UBUNTU_IMAGE} AS ubuntu-rootfs
+# Doris uses its own entrypoints. Omit the unused Rockcraft service manager
+# before copying the root filesystem, so its bytes are absent from every layer.
+RUN rm -f /usr/bin/pebble
+
+FROM scratch AS os-ubuntu
+COPY --from=ubuntu-rootfs / /
+CMD ["/bin/bash"]
 # Bootstrap HTTPS from the pinned JDK image before using APT. The installed
 # ca-certificates package subsequently maintains this bundle.
 COPY --from=jdk /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
