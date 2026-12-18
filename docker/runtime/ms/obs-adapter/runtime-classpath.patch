@@ -1,0 +1,56 @@
+--- a/src/main/java/org/apache/hadoop/fs/obs/DefaultOBSClientFactory.java
++++ b/src/main/java/org/apache/hadoop/fs/obs/DefaultOBSClientFactory.java
+@@ -27 +27 @@
+-import org.apache.commons.lang.StringUtils;
++import org.apache.commons.lang3.StringUtils;
+--- a/src/main/java/org/apache/hadoop/fs/obs/OBSCommonUtils.java
++++ b/src/main/java/org/apache/hadoop/fs/obs/OBSCommonUtils.java
+@@ -29 +29 @@
+-import org.apache.commons.lang.StringUtils;
++import org.apache.commons.lang3.StringUtils;
+--- a/src/main/java/org/apache/hadoop/fs/obs/OBSFileSystem.java
++++ b/src/main/java/org/apache/hadoop/fs/obs/OBSFileSystem.java
+@@ -27 +27 @@
+-import org.apache.commons.lang.StringUtils;
++import org.apache.commons.lang3.StringUtils;
+--- a/src/main/java/org/apache/hadoop/fs/obs/OBSLoginHelper.java
++++ b/src/main/java/org/apache/hadoop/fs/obs/OBSLoginHelper.java
+@@ -21 +21 @@
+-import static org.apache.commons.lang.StringUtils.equalsIgnoreCase;
++import static org.apache.commons.lang3.StringUtils.equalsIgnoreCase;
+@@ -23 +23 @@
+-import org.apache.commons.lang.StringUtils;
++import org.apache.commons.lang3.StringUtils;
+--- a/src/main/java/org/apache/hadoop/fs/obs/OBSObjectBucketUtils.java
++++ b/src/main/java/org/apache/hadoop/fs/obs/OBSObjectBucketUtils.java
+@@ -22 +22 @@
+-import org.apache.commons.lang.StringUtils;
++import org.apache.commons.lang3.StringUtils;
+--- a/src/main/java/org/apache/hadoop/fs/obs/SemaphoredDelegatingExecutor.java
++++ b/src/main/java/org/apache/hadoop/fs/obs/SemaphoredDelegatingExecutor.java
+@@ -119,5 +119,5 @@
+         } catch (InterruptedException e) {
+             Thread.currentThread().interrupt();
+-            return Futures.immediateFailedCheckedFuture(e);
++            return Futures.immediateFailedFuture(e);
+         }
+         return super.submit(new CallableWithPermitRelease<>(task));
+@@ -131,5 +131,5 @@
+         } catch (InterruptedException e) {
+             Thread.currentThread().interrupt();
+-            return Futures.immediateFailedCheckedFuture(e);
++            return Futures.immediateFailedFuture(e);
+         }
+         return super.submit(new RunnableWithPermitRelease(task), result);
+@@ -143,5 +143,5 @@
+         } catch (InterruptedException e) {
+             Thread.currentThread().interrupt();
+-            return Futures.immediateFailedCheckedFuture(e);
++            return Futures.immediateFailedFuture(e);
+         }
+         return super.submit(new RunnableWithPermitRelease(task));
+--- a/src/main/java/org/apache/hadoop/fs/obs/input/OBSInputStream.java
++++ b/src/main/java/org/apache/hadoop/fs/obs/input/OBSInputStream.java
+@@ -9 +9 @@
+-import org.apache.commons.lang.StringUtils;
++import org.apache.commons.lang3.StringUtils;

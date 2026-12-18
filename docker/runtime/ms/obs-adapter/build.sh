@@ -42,6 +42,7 @@ build=$(mktemp -d "$work/build.XXXXXX")
 trap 'rm -r -- "$build"' EXIT
 adapter="obsa-hdfs-$revision/hadoop-huaweicloud"
 tar -xzf "$archive" -C "$build" "$adapter/src/main" "obsa-hdfs-$revision/LICENSE"
+patch -d "$build/$adapter" -p1 -F 0 --batch --forward < "$recipe/runtime-classpath.patch"
 cp "$recipe/pom.xml" "$build/$adapter/pom.xml"
 mkdir -p "$build/$adapter/src/main/resources/META-INF"
 cp "$build/obsa-hdfs-$revision/LICENSE" "$build/$adapter/src/main/resources/META-INF/LICENSE-OBSA"
