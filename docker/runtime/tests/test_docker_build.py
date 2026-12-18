@@ -66,7 +66,7 @@ if args[0] == "build" and "DORIS_VERSION=" in " ".join(args):
 with open(os.environ["DOCKER_CALLS"], "a") as log:
     log.write(json.dumps(entry) + "\\n")
 if args[:2] == ["image", "inspect"]:
-    print('[{"Id": "sha256:fixture"}]')
+    print('sha256:fixture linux/arm64' if '--format' in args else '[{"Id": "sha256:fixture"}]')
 """
 
 FAKE_CURL = """#!/usr/bin/env python3
@@ -185,6 +185,23 @@ class RuntimeBuildTest(BuildFixture, unittest.TestCase):
         replacement.touch()
         result = self.build(archive, digest, DORIS_CDC_CLIENT_JAR=str(replacement))
         self.assertNotEqual(result.returncode, 0)
+        self.assertFalse(self.calls.exists())
+
+    def test_ms_only_reuses_the_pinned_base_without_building_other_roles(self):
+        archive, digest = self.archive()
+        result = self.build(archive, digest, DORIS_IMAGE_BUILD_ROLES="ms", DORIS_LOCAL_BASE_SHA256="sha256:fixture")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        builds = [call for call in self.read_calls() if call["args"][0] == "build"]
+        self.assertEqual(len(builds), 1)
+        self.assertTrue(builds[0]["args"][-1].endswith("/ms"))
+        self.assertFalse(list((self.work / "build").glob("staging.*")))
+
+    def test_ms_source_build_fails_closed_without_the_expected_adapter(self):
+        archive, digest = self.archive(version="4.2.0")
+        result = self.build(archive, digest, version="4.2.0", DORIS_IMAGE_BUILD_ROLES="ms",
+                            DORIS_BUILD_MS_OBS_FROM_SOURCE="1")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("does not contain the expected Meta Service OBS adapter", result.stderr)
         self.assertFalse(self.calls.exists())
 
     def test_parallel_builds_overlap_and_wait_for_siblings_after_failure(self):

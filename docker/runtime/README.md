@@ -63,6 +63,8 @@ building both distributions does not overwrite either image family.
 | `DORIS_IMAGE_TAG_SUFFIX` | Override the component tag suffix (Ubuntu: empty; UBI: `-ubi9`). |
 | `DORIS_IMAGE_WORK_DIR` | Download, staging and image metadata directory. |
 | `DORIS_IMAGE_BUILD_JOBS` | Concurrent component builds after the shared base: `1` (default), `2`, or `3`. |
+| `DORIS_IMAGE_BUILD_ROLES` | `all` (default) or `ms` to build Meta Service only. |
+| `DORIS_LOCAL_BASE_SHA256` | Use an already-built local base instead of rebuilding it. Requires the exact image ID and the requested platform. |
 | `DORIS_ARCHIVE` | Existing local release archive. It is still verified before extraction. |
 | `DORIS_ARCHIVE_SHA512` | Expected 128-character digest from a trusted release checksum. When omitted, download the release checksum document. |
 | `DORIS_DOWNLOAD_BASE_URL` | HTTPS release mirror; defaults to the Apache Doris release mirror. |
@@ -78,6 +80,17 @@ DORIS_ARCHIVE_SHA512=<expected-release-sha512> \
 DORIS_ARCH=arm64 \
 bash docker/runtime/docker-build.sh -v 4.1.5
 ```
+
+### Source-built Meta Service OBS adapter (4.2.0 pilot)
+
+For an MS-only 4.2.0 build, set `DORIS_IMAGE_BUILD_ROLES=ms` and
+`DORIS_BUILD_MS_OBS_FROM_SOURCE=1`. The build verifies the release archive,
+compiles the pinned Huawei OBS adapter source with JDK 17 and Maven, and stages
+its shaded JAR before the runtime image is built. The recipe pins Jackson
+2.18.12 and compiles against the shipped Hadoop 3.4.2 API; it does not change
+FE or BE. The verified source archive and Maven cache live under
+`obs-adapter/` in the runtime work directory. Set `DORIS_OBS_MAVEN_OFFLINE=1`
+after the cache is populated to compile without fetching Maven packages.
 
 ## Base images and Java compatibility
 

@@ -54,6 +54,16 @@ case "${build_jobs}" in
     *) echo 'DORIS_IMAGE_BUILD_JOBS must be 1, 2, or 3' >&2; exit 1 ;;
 esac
 
+build_roles=${DORIS_IMAGE_BUILD_ROLES:-all}
+case "${build_roles}" in
+    all|ms) ;;
+    *) echo 'DORIS_IMAGE_BUILD_ROLES must be all or ms' >&2; exit 1 ;;
+esac
+if [[ ${DORIS_BUILD_MS_OBS_FROM_SOURCE:-0} == 1 && ( ${build_roles} != ms || ${version} != 4.2.0 ) ]]; then
+    echo 'The source-built OBS adapter is scoped to an MS-only 4.2.0 build' >&2
+    exit 1
+fi
+
 DORIS_UID=${DORIS_UID-10001}
 DORIS_GID=${DORIS_GID-10001}
 for arg in DORIS_UID DORIS_GID; do
@@ -146,7 +156,7 @@ fi
 echo "Verified SHA512 for ${archive_name}"
 tar -xzf "${archive}" -C "${staging_dir}"
 
-if [[ -n "${DORIS_CDC_CLIENT_JAR:-}" ]]; then
+if [[ ${build_roles} == all && -n "${DORIS_CDC_CLIENT_JAR:-}" ]]; then
     cdc_target="${staging_dir}/${package_name}/be/lib/cdc_client/cdc-client.jar"
     if [[ ! -f "${cdc_target}" ]]; then
         echo "Release archive does not contain its original CDC client" >&2
@@ -155,25 +165,51 @@ if [[ -n "${DORIS_CDC_CLIENT_JAR:-}" ]]; then
     cp "${DORIS_CDC_CLIENT_JAR}" "${cdc_target}"
 fi
 
+if [[ ${build_roles} == ms && ! -d "${staging_dir}/${package_name}/ms" ]]; then
+    echo 'Release archive does not contain Meta Service' >&2
+    exit 1
+fi
+if [[ ${DORIS_BUILD_MS_OBS_FROM_SOURCE:-0} == 1 ]]; then
+    obs_target="${staging_dir}/${package_name}/ms/lib/hadoop_hdfs/hadoop-huaweicloud-3.1.1-hw-46.jar"
+    if [[ ! -f "$obs_target" ]]; then
+        echo 'Release archive does not contain the expected Meta Service OBS adapter' >&2
+        exit 1
+    fi
+    mkdir -p "${work_dir}/obs-adapter"
+    bash "${runtime_dir}/ms/obs-adapter/build.sh" "${work_dir}/obs-adapter" "$obs_target"
+fi
+
 base_args=(--build-arg "JAVA_VERSION=${java_version}" --build-arg "RUNTIME_DISTRO=${runtime_distro}")
 for arg in UBUNTU_IMAGE UBI9_IMAGE JDK17_IMAGE JDK8_IMAGE JDK17_UBI9_IMAGE JDK8_UBI9_IMAGE GO_IMAGE; do
     if [[ -n "${!arg:-}" ]]; then
         base_args+=(--build-arg "${arg}=${!arg}")
     fi
 done
-docker build --pull --no-cache --platform "linux/${arch}" \
-    "${base_args[@]}" \
-    -t "${base_image}" -f "${runtime_dir}/base-image/Dockerfile_base" "${runtime_dir}/base-image"
+if [[ -n ${DORIS_LOCAL_BASE_SHA256:-} ]]; then
+    actual_base=$(docker image inspect --format '{{.Id}} {{.Os}}/{{.Architecture}}' "${base_image}")
+    if [[ "${actual_base}" != "${DORIS_LOCAL_BASE_SHA256} linux/${arch}" ]]; then
+        echo 'Local base image does not match the requested digest and platform' >&2
+        exit 1
+    fi
+else
+    docker build --pull --no-cache --platform "linux/${arch}" \
+        "${base_args[@]}" \
+        -t "${base_image}" -f "${runtime_dir}/base-image/Dockerfile_base" "${runtime_dir}/base-image"
+fi
 
 build_role() {
     local role=$1 context image record
+    local docker_args=()
     context="${staging_dir}/${role}"
     mkdir -p "${context}/resource/${arch}/${package_name}"
     cp "${runtime_dir}/${role}/Dockerfile" "${context}/Dockerfile"
     cp "${runtime_dir}/${role}/resource/"*.sh "${context}/resource/"
     mv "${staging_dir}/${package_name}/${role}" "${context}/resource/${arch}/${package_name}/"
     image="${DORIS_IMAGE_PREFIX:-doris}.${role}:${version}${DORIS_IMAGE_TAG_SUFFIX-${runtime_tag_suffix}}"
-    docker build --no-cache --platform "linux/${arch}" \
+    if [[ -n ${DORIS_LOCAL_BASE_SHA256:-} ]]; then
+        docker_args+=(--provenance=false --network none)
+    fi
+    docker build --no-cache --platform "linux/${arch}" "${docker_args[@]}" \
         --build-arg "BASE_IMAGE=${base_image}" --build-arg "JAVA_VERSION=${java_version}" \
         --build-arg "DORIS_UID=${DORIS_UID}" --build-arg "DORIS_GID=${DORIS_GID}" \
         --build-arg "DORIS_VERSION=${version}" -t "${image}" "${context}"
@@ -199,6 +235,10 @@ wait_for_builds() {
 }
 
 # Consume the base just built. --pull here would fetch a registry tag instead.
+if [[ ${build_roles} == ms ]]; then
+    build_ms
+    exit 0
+fi
 case "${build_jobs}" in
     1)
         build_role fe
